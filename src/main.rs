@@ -1,6 +1,6 @@
 // This file is part of singles-in-your-area and is licenced under the GNU AGPL v3.0.
 // See LICENSE file for full text.
-// Copyright © 2021-2025 Michael Ripley
+// Copyright © 2021-2026 Michael Ripley
 
 use ab_glyph::FontVec;
 use imageproc::drawing::{draw_text_mut, text_size};
@@ -167,34 +167,37 @@ fn info_handler(socket_addr: Option<SocketAddr>, headers: HeaderMap) -> impl war
         let ip = socket_addr.ip();
         writeln!(buf, "ip: {ip}").expect("vec write failed");
 
-        // write ISP
-        let isp = GEOIP.lookup::<geoip2::Isp>(ip).ok().flatten().and_then(|isp| isp.isp);
-        if let Some(isp) = isp {
-            writeln!(buf, "isp: {isp}").expect("vec write failed");
-        }
+        let lookup = GEOIP.lookup(ip).ok();
+        if let Some(lookup) = lookup {
+            // write ISP
+            let isp = lookup.decode::<geoip2::Isp>().ok().flatten().and_then(|isp| isp.isp);
+            if let Some(isp) = isp {
+                writeln!(buf, "isp: {isp}").expect("vec write failed");
+            }
 
-        // write city
-        let city = GEOIP
-            .lookup::<geoip2::City>(ip)
-            .ok()
-            .flatten()
-            .and_then(|city| city.city)
-            .and_then(|city| city.names)
-            .and_then(|names| names.first_key_value().map(|(_city, name)| *name));
-        if let Some(city) = city {
-            writeln!(buf, "city: {city}").expect("vec write failed");
-        }
+            // write city
+            let city = lookup
+                .decode::<geoip2::City>()
+                .ok()
+                .flatten()
+                .map(|city| city.city)
+                .map(|city| city.names)
+                .and_then(|names| names.english);
+            if let Some(city) = city {
+                writeln!(buf, "city: {city}").expect("vec write failed");
+            }
 
-        // write country
-        let country = GEOIP
-            .lookup::<geoip2::Country>(ip)
-            .ok()
-            .flatten()
-            .and_then(|country| country.country)
-            .and_then(|country| country.names)
-            .and_then(|names| names.first_key_value().map(|(_city, name)| *name));
-        if let Some(country) = country {
-            writeln!(buf, "country: {country}").expect("vec write failed");
+            // write country
+            let country = lookup
+                .decode::<geoip2::Country>()
+                .ok()
+                .flatten()
+                .map(|country| country.country)
+                .map(|country| country.names)
+                .and_then(|names| names.english);
+            if let Some(country) = country {
+                writeln!(buf, "country: {country}").expect("vec write failed");
+            }
         }
     }
     Response::builder()
@@ -206,12 +209,13 @@ fn info_handler(socket_addr: Option<SocketAddr>, headers: HeaderMap) -> impl war
 /// get an approximate city from an IP address, falling back to a default on failure
 fn get_city_from_ip(addr: IpAddr) -> String {
     GEOIP
-        .lookup::<geoip2::City>(addr)
+        .lookup(addr)
         .ok()
+        .and_then(|lookup| lookup.decode::<geoip2::City>().ok())
         .flatten()
-        .and_then(|city| city.city)
-        .and_then(|city| city.names)
-        .and_then(|names| names.first_key_value().map(|(_city, name)| (*name).to_owned()))
+        .map(|city| city.city)
+        .map(|city| city.names)
+        .and_then(|names| names.english.map(|str| str.to_owned()))
         .unwrap_or_else(|| DEFAULT_CITY.to_owned())
 }
 
