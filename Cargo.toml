@@ -19,7 +19,7 @@ imageproc = "0.25"
 ab_glyph = "0.2"
 maxminddb = "0.26"
 serde = { version = "1", features = ["derive"] }
-toml = "0.9"
+toml = "1"
 const_format = "0.2"
 jiff = { version = "1", default-features = false, features = ["std"] }
 
