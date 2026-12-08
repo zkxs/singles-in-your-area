@@ -72,7 +72,6 @@ feature-depth = 1
 ignore = [
     #"RUSTSEC-0000-0000",
     #{ id = "RUSTSEC-0000-0000", reason = "you can specify a reason the advisory is ignored" },
-    { id = "RUSTSEC-2024-0436", reason = "paste - no longer maintained. Simple, stable macro library." },
     #"a-crate-that-is-yanked@0.1.1", # you can also ignore yanked crate versions if you wish
     #{ crate = "a-crate-that-is-yanked@0.1.1", reason = "you can specify why you are ignoring the yanked crate" },
 ]
@@ -91,7 +90,7 @@ ignore = [
 # [possible values: any SPDX 3.11 short identifier (+ optional exception)].
 allow = [
     # Bog standard stuff
-    "AGPL-3.0",
+    "AGPL-3.0-or-later",
     "Apache-2.0",
     "BSD-2-Clause",
     "BSD-3-Clause",
@@ -214,15 +213,8 @@ deny = [
 skip = [
     #"ansi_term@0.11.0",
     #{ crate = "ansi_term@0.11.0", reason = "you can specify a reason why it can't be updated/removed" },
-    { crate = "bitflags@1", reason = "used by image, imageproc" },
-    { crate = "getrandom@0.2", reason="used by imageproc, warp" },
-    { crate = "http@0.2", reason="used by warp" },
-    { crate = "serde_spanned@0.6", reason="used by toml 0.8" },
-    { crate = "toml_datetime@0.7", reason="used by toml 0.8" },
-    { crate = "toml@0.8", reason="migration ongoing" },
-    { crate = "thiserror@1", reason="big migration ongoing" },
-    { crate = "thiserror-impl@1", reason="big migration ongoing" },
-    { crate = "wasi@0.11", reason="used by imageproc, image, warp" },
+    { crate = "cpufeatures@0.2", reason="used by warp" },
+    { crate = "miniz_oxide@0.8", reason="used by image" },
 ]
 # Similarly to `skip` allows you to skip certain crates during duplicate
 # detection. Unlike skip, it also includes the entire tree of transitive
@@ -231,7 +223,8 @@ skip = [
 skip-tree = [
     #"ansi_term@0.11.0", # will be skipped along with _all_ of its direct and transitive dependencies
     #{ crate = "ansi_term@0.11.0", depth = 20 },
-    { crate = "windows-sys@0.52", reason = "old winapi bindings" },
+    { crate = "syn@2.0", depth = 3, reason = "syn is a macro-only crate. syn 2->3 migration in progress by many crates." },
+    { crate = "rand@0.9", depth = 5, reason = "rand 0.9 -> 1 migration in progress by many crates. Used by image, imageproc" },
 ]
 
 # This section is considered when running `cargo deny check sources`.
