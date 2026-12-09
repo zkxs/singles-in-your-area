@@ -142,12 +142,16 @@ pub async fn info_handler(socket_addr: Option<SocketAddr>, headers: HeaderMap, q
         if matches!(query.ping, Some(true)) {
             match ping(ip).await {
                 Ok((packet, duration)) => {
-                    // Speed of light in km/ms
-                    const SPEED_OF_LIGHT: f64 = 299.792458;
+                    // Speed of light in vacuum is 299792458 m/s
+                    // Converted to km/ms is 299.792458 m/s
+                    // Light is slower in fiber: about 68% as fast. 203.85887144
+                    // We're measuring round trip time, so divide by 2. 101.92943572
+                    // Final result is the expected fastest possible km/ms of a packet:
+                    const DISTANCE_FACTOR: f64 = 101.92943572;
 
                     #[allow(clippy::cast_precision_loss)]
                     let time_ms = duration.as_micros() as f64 / 1000.0;
-                    let max_distance = time_ms / 2.0 * SPEED_OF_LIGHT;
+                    let max_distance = time_ms * DISTANCE_FACTOR;
                     match packet {
                         IcmpPacket::V4(packet) => {
                             let size = packet.get_size();
