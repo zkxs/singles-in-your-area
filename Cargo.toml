@@ -23,6 +23,8 @@ toml = "1"
 const_format = "0.2"
 jiff = { version = "1", default-features = false, features = ["std"] }
 hickory-resolver = { version = "0.26", default-features = false, features = ["tokio"] }
+surge-ping = "0.9"
+rand = "0.10"
 
 [lints.clippy]
 dbg_macro = "deny"

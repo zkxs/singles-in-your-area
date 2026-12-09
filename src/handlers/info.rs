@@ -10,20 +10,14 @@ use serde::Deserialize;
 use std::io::Write;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::LazyLock;
+use std::time::Duration;
+use surge_ping::{Client as PingClient, IcmpPacket, PingIdentifier, PingSequence, SurgeError};
 use warp::http::{HeaderMap, Response, StatusCode, header};
-
-static DNS_RESOLVER: LazyLock<HickoryResolver<HickoryTokioRuntimeProvider>> = LazyLock::new(|| {
-    HickoryResolver::builder_with_config(
-        hickory_resolver::config::ResolverConfig::udp_and_tcp(&hickory_resolver::config::GOOGLE),
-        HickoryTokioRuntimeProvider::default(),
-    )
-    .build()
-    .expect("Failed to initialize DNS resolver")
-});
 
 #[derive(Deserialize, Debug)]
 pub struct InfoQuery {
     ip: Option<IpAddr>,
+    ping: Option<bool>,
 }
 
 pub async fn info_handler(socket_addr: Option<SocketAddr>, headers: HeaderMap, query: InfoQuery) -> impl warp::Reply {
@@ -143,12 +137,76 @@ pub async fn info_handler(socket_addr: Option<SocketAddr>, headers: HeaderMap, q
                 writeln!(buf, "country: {country}").expect("vec write failed");
             }
         }
+
+        // handle ping
+        if matches!(query.ping, Some(true)) {
+            match ping(ip).await {
+                Ok((packet, duration)) => {
+                    // Speed of light in km/ms
+                    const SPEED_OF_LIGHT: f64 = 299.792458;
+
+                    #[allow(clippy::cast_precision_loss)]
+                    let time_ms = duration.as_micros() as f64 / 1000.0;
+                    let max_distance = time_ms / 2.0 * SPEED_OF_LIGHT;
+                    match packet {
+                        IcmpPacket::V4(packet) => {
+                            let size = packet.get_size();
+                            let ttl = packet.get_ttl();
+                            if let Some(ttl) = ttl {
+                                writeln!(buf, "ping: size={size} ttl={ttl} time={time_ms:.3}ms dist<{max_distance:.0}km")
+                                    .expect("vec write failed");
+                            } else {
+                                writeln!(buf, "ping: size={size} ttl=None time={time_ms:.3}ms dist<{max_distance:.0}km")
+                                    .expect("vec write failed");
+                            }
+                        }
+                        IcmpPacket::V6(packet) => {
+                            let size = packet.get_size();
+                            let ttl = packet.get_max_hop_limit();
+                            writeln!(buf, "ping: size={size} ttl={ttl}, time={time_ms:.3}ms").expect("vec write failed");
+                        }
+                    }
+                }
+                Err(e) => writeln!(buf, "ping error: {e:?}").expect("vec write failed"),
+            };
+        }
     }
+
     Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, PLAIN_TEXT_CONTENT_TYPE)
         .body(buf)
 }
+
+static PING_CLIENT_IPV4: LazyLock<PingClient> = LazyLock::new(|| {
+    PingClient::new(&surge_ping::Config::builder().kind(surge_ping::ICMP::V4).build())
+        .expect("Failed to initialize IPv4 pinger")
+});
+static PING_CLIENT_IPV6: LazyLock<PingClient> = LazyLock::new(|| {
+    PingClient::new(&surge_ping::Config::builder().kind(surge_ping::ICMP::V6).build())
+        .expect("Failed to initialize IPv6 pinger")
+});
+
+async fn ping(ip: IpAddr) -> Result<(IcmpPacket, Duration), SurgeError> {
+    let client = match ip {
+        IpAddr::V4(_) => &*PING_CLIENT_IPV4,
+        IpAddr::V6(_) => &*PING_CLIENT_IPV6,
+    };
+    let mut pinger = client.pinger(ip, PingIdentifier(rand::random())).await;
+    pinger.timeout(Duration::from_secs(5));
+    // Payload bytes to be sent. 56, which translates to 64 ICMP data bytes when combined with the 8 bytes of ICMP header data.
+    static PAYLOAD: [u8; 56] = [0; 56];
+    pinger.ping(PingSequence(0), &PAYLOAD).await
+}
+
+static DNS_RESOLVER: LazyLock<HickoryResolver<HickoryTokioRuntimeProvider>> = LazyLock::new(|| {
+    HickoryResolver::builder_with_config(
+        hickory_resolver::config::ResolverConfig::udp_and_tcp(&hickory_resolver::config::GOOGLE),
+        HickoryTokioRuntimeProvider::default(),
+    )
+    .build()
+    .expect("Failed to initialize DNS resolver")
+});
 
 async fn reverse_dns_lookup(ip: IpAddr) -> Option<String> {
     let arpa_addr = match ip {
