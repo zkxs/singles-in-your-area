@@ -159,13 +159,13 @@ pub async fn info_handler(socket_addr: Option<SocketAddr>, headers: HeaderMap, q
                             if let Some(ttl) = ttl {
                                 writeln!(
                                     buf,
-                                    "ping: size={size} ttl={ttl} time={time_ms:.3}ms dist<{max_distance:.0}km"
+                                    "ping: size={size} ttl={ttl} time={time_ms:.3}ms dist<{max_distance:.3}km"
                                 )
                                 .expect("vec write failed");
                             } else {
                                 writeln!(
                                     buf,
-                                    "ping: size={size} ttl=None time={time_ms:.3}ms dist<{max_distance:.0}km"
+                                    "ping: size={size} ttl=None time={time_ms:.3}ms dist<{max_distance:.3}km"
                                 )
                                 .expect("vec write failed");
                             }
@@ -175,7 +175,7 @@ pub async fn info_handler(socket_addr: Option<SocketAddr>, headers: HeaderMap, q
                             let ttl = packet.get_max_hop_limit();
                             writeln!(
                                 buf,
-                                "ping: size={size} ttl={ttl}, time={time_ms:.3}ms dist<{max_distance:.0}km"
+                                "ping: size={size} ttl={ttl}, time={time_ms:.3}ms dist<{max_distance:.3}km"
                             )
                             .expect("vec write failed");
                         }
