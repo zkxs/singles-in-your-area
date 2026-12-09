@@ -14,8 +14,8 @@ debug = true # required for `cargo flamegraph`, and makes `cargo-bloat` output s
 [dependencies]
 tokio = { version = "1", features = ["macros", "rt", "time"] }
 warp = { version = "0.4", features = ["server"] } # uses tokio 1.0
-image = "0.25"
-imageproc = "0.27"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+imageproc = { version = "0.27", default-features = false, features = ["text"] }
 ab_glyph = "0.2"
 maxminddb = "0.33"
 serde = { version = "1", features = ["derive"] }
