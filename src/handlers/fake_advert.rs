@@ -29,7 +29,7 @@ pub async fn fake_advert_handler(image_name: String, socket_addr: Option<SocketA
         Some(advert) => {
             // attempt to generate the image
             let image = if let Some(socket_addr) = socket_addr {
-                render_location_to_image(advert, get_city_from_ip(socket_addr.ip()))
+                render_location_to_image(advert, get_city_from_ip(socket_addr.ip().to_canonical()))
                     .await
                     .map_err(|e| format!("Error encoding image: {e:?}"))
             } else {

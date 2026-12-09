@@ -22,6 +22,7 @@ serde = { version = "1", features = ["derive"] }
 toml = "1"
 const_format = "0.2"
 jiff = { version = "1", default-features = false, features = ["std"] }
+hickory-resolver = "0.26"
 
 [lints.clippy]
 dbg_macro = "deny"

@@ -3,12 +3,24 @@
 // Copyright © 2026 Michael Ripley
 
 use crate::{GEOIP, PLAIN_TEXT_CONTENT_TYPE};
+use hickory_resolver::Resolver as HickoryResolver;
+use hickory_resolver::net::runtime::TokioRuntimeProvider as HickoryTokioRuntimeProvider;
 use maxminddb::geoip2;
 use std::io::Write;
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::sync::LazyLock;
 use warp::http::{HeaderMap, Response, StatusCode, header};
 
-pub fn info_handler(socket_addr: Option<SocketAddr>, headers: HeaderMap) -> impl warp::Reply {
+static DNS_RESOLVER: LazyLock<HickoryResolver<HickoryTokioRuntimeProvider>> = LazyLock::new(|| {
+    HickoryResolver::builder_with_config(
+        hickory_resolver::config::ResolverConfig::udp_and_tcp(&hickory_resolver::config::GOOGLE),
+        HickoryTokioRuntimeProvider::default(),
+    )
+    .build()
+    .expect("Failed to initialize DNS resolver")
+});
+
+pub async fn info_handler(socket_addr: Option<SocketAddr>, headers: HeaderMap) -> impl warp::Reply {
     let mut buf = Vec::new();
     let mut last_header_name = None;
     for (name, value) in headers.into_iter() {
@@ -26,8 +38,26 @@ pub fn info_handler(socket_addr: Option<SocketAddr>, headers: HeaderMap) -> impl
     }
     if let Some(socket_addr) = socket_addr {
         // write IP
-        let ip = socket_addr.ip();
-        writeln!(buf, "ip: {ip}").expect("vec write failed");
+        let ip = socket_addr.ip().to_canonical();
+        match ip {
+            IpAddr::V4(ipv4) => {
+                writeln!(buf, "ip: {ipv4}").expect("vec write failed");
+            }
+            IpAddr::V6(ipv6) => {
+                if let Some(ipv4) = ipv6.to_ipv4_mapped() {
+                    // handle case where an ipv6 socket receives an ipv4 connection
+                    writeln!(buf, "ip: {ipv4}").expect("vec write failed");
+                } else {
+                    writeln!(buf, "ip: {ipv6}").expect("vec write failed");
+                }
+            }
+        }
+
+        // write hostname
+        let hostname = reverse_dns_lookup(ip).await;
+        if let Some(hostname) = hostname {
+            writeln!(buf, "hostname: {hostname}").expect("vec write failed");
+        }
 
         // write ISP info
         let lookup = GEOIP.lookup(ip).ok();
@@ -103,4 +133,129 @@ pub fn info_handler(socket_addr: Option<SocketAddr>, headers: HeaderMap) -> impl
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, PLAIN_TEXT_CONTENT_TYPE)
         .body(buf)
+}
+
+async fn reverse_dns_lookup(ip: IpAddr) -> Option<String> {
+    let arpa_addr = match ip {
+        IpAddr::V4(ipv4) => ipv4_to_arpa(ipv4),
+        IpAddr::V6(ipv6) => ipv6_to_arpa(ipv6),
+    };
+    match DNS_RESOLVER.reverse_lookup(arpa_addr).await {
+        Ok(lookup) => {
+            use hickory_resolver::proto::rr::RData;
+            lookup
+                .answers()
+                .iter()
+                .filter_map(|record| {
+                    if let RData::PTR(ptr) = &record.data {
+                        Some(ptr.to_utf8())
+                    } else {
+                        None
+                    }
+                })
+                .next()
+        }
+        Err(e) => {
+            eprintln!("dns lookup error: {}", e);
+            None
+        }
+    }
+}
+
+/// Format an IPv4 address for reverse DNS lookup
+fn ipv4_to_arpa(ip: Ipv4Addr) -> String {
+    let octets = ip.octets();
+    format!("{}.{}.{}.{}.in-addr.arpa.", octets[3], octets[2], octets[1], octets[0])
+}
+
+/// Format an IPv6 address for reverse DNS lookup
+fn ipv6_to_arpa(ip: Ipv6Addr) -> String {
+    let segments = ip.segments();
+    format!(
+        "{}.{}.{}.{}.{}.{}.{}.{}.{}.{}.{}.{}.{}.{}.{}.{}.{}.{}.{}.{}.{}.{}.{}.{}.{}.{}.{}.{}.{}.{}.{}.{}.ip6.arpa.",
+        nibble_0(segments[7]),
+        nibble_1(segments[7]),
+        nibble_2(segments[7]),
+        nibble_3(segments[7]),
+        nibble_0(segments[6]),
+        nibble_1(segments[6]),
+        nibble_2(segments[6]),
+        nibble_3(segments[6]),
+        nibble_0(segments[5]),
+        nibble_1(segments[5]),
+        nibble_2(segments[5]),
+        nibble_3(segments[5]),
+        nibble_0(segments[4]),
+        nibble_1(segments[4]),
+        nibble_2(segments[4]),
+        nibble_3(segments[4]),
+        nibble_0(segments[3]),
+        nibble_1(segments[3]),
+        nibble_2(segments[3]),
+        nibble_3(segments[3]),
+        nibble_0(segments[2]),
+        nibble_1(segments[2]),
+        nibble_2(segments[2]),
+        nibble_3(segments[2]),
+        nibble_0(segments[1]),
+        nibble_1(segments[1]),
+        nibble_2(segments[1]),
+        nibble_3(segments[1]),
+        nibble_0(segments[0]),
+        nibble_1(segments[0]),
+        nibble_2(segments[0]),
+        nibble_3(segments[0]),
+    )
+}
+
+/// least significant nibble of "0x3210" is 0
+#[inline(always)]
+fn nibble_0(segment: u16) -> char {
+    nibble_as_hex((segment & 0x000f) as u8)
+}
+
+/// least significant nibble of "0x3210" is 1
+#[inline(always)]
+fn nibble_1(segment: u16) -> char {
+    nibble_as_hex(((segment & 0x00f0) >> 4) as u8)
+}
+
+/// least significant nibble of "0x3210" is 2
+#[inline(always)]
+fn nibble_2(segment: u16) -> char {
+    nibble_as_hex(((segment & 0x0f00) >> 8) as u8)
+}
+
+/// least significant nibble of "0x3210" is 3
+#[inline(always)]
+fn nibble_3(segment: u16) -> char {
+    nibble_as_hex(((segment & 0xf000) >> 12) as u8)
+}
+
+#[inline(always)]
+fn nibble_as_hex(nibble: u8) -> char {
+    static NIBBLE_LOOKUP: [char; 16] = [
+        '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f',
+    ];
+    NIBBLE_LOOKUP[nibble as usize]
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn test_ipv4_arpa() {
+        assert_eq!(ipv4_to_arpa(Ipv4Addr::new(127, 0, 0, 1)), "1.0.0.127.in-addr.arpa.");
+    }
+
+    #[test]
+    fn test_ipv6_arpa() {
+        assert_eq!(
+            ipv6_to_arpa(Ipv6Addr::new(
+                0x2001, 0x0db8, 0x0000, 0x0000, 0x0000, 0x0000, 0x0567, 0x89ab
+            )),
+            "b.a.9.8.7.6.5.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.8.b.d.0.1.0.0.2.ip6.arpa."
+        );
+    }
 }

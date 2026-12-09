@@ -75,7 +75,7 @@ async fn main() {
         .and(warp::get())
         .and(warp::filters::addr::remote())
         .and(warp::filters::header::headers_cloned())
-        .map(info_handler);
+        .then(info_handler);
 
     // the advert endpoint, hosted at /ads/<image_name>
     let adverts = warp::path!("ads" / String)
