@@ -153,17 +153,24 @@ pub async fn info_handler(socket_addr: Option<SocketAddr>, headers: HeaderMap, q
                             let size = packet.get_size();
                             let ttl = packet.get_ttl();
                             if let Some(ttl) = ttl {
-                                writeln!(buf, "ping: size={size} ttl={ttl} time={time_ms:.3}ms dist<{max_distance:.0}km")
-                                    .expect("vec write failed");
+                                writeln!(
+                                    buf,
+                                    "ping: size={size} ttl={ttl} time={time_ms:.3}ms dist<{max_distance:.0}km"
+                                )
+                                .expect("vec write failed");
                             } else {
-                                writeln!(buf, "ping: size={size} ttl=None time={time_ms:.3}ms dist<{max_distance:.0}km")
-                                    .expect("vec write failed");
+                                writeln!(
+                                    buf,
+                                    "ping: size={size} ttl=None time={time_ms:.3}ms dist<{max_distance:.0}km"
+                                )
+                                .expect("vec write failed");
                             }
                         }
                         IcmpPacket::V6(packet) => {
                             let size = packet.get_size();
                             let ttl = packet.get_max_hop_limit();
-                            writeln!(buf, "ping: size={size} ttl={ttl}, time={time_ms:.3}ms").expect("vec write failed");
+                            writeln!(buf, "ping: size={size} ttl={ttl}, time={time_ms:.3}ms")
+                                .expect("vec write failed");
                         }
                     }
                 }
