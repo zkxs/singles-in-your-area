@@ -92,14 +92,12 @@ allow = [
     # Bog standard stuff
     "AGPL-3.0-or-later",
     "Apache-2.0",
-    "BSD-2-Clause",
     "BSD-3-Clause",
     "ISC",
     "MIT",
     "Zlib",
     # Weirder stuff
     "Apache-2.0 WITH LLVM-exception", # EXEMPTION from certain terms under certain conditions. Needed by image, imageproc.
-    "NCSA", # OSI and FSF approved. Needed by image, imageproc.
     "Unicode-3.0", # OSI but not FSF approved. Needed by unicode-ident.
 ]
 # The confidence threshold for detecting a license from license text.
@@ -219,6 +217,7 @@ skip = [
     #{ crate = "ansi_term@0.11.0", reason = "you can specify a reason why it can't be updated/removed" },
     { crate = "cpufeatures@0.2", reason="used by warp" },
     { crate = "miniz_oxide@0.8", reason="used by image" },
+    { crate = "syn@2", reason = "syn is a macro-only crate. syn 2->3 migration in progress by many crates." },
 ]
 # Similarly to `skip` allows you to skip certain crates during duplicate
 # detection. Unlike skip, it also includes the entire tree of transitive
@@ -227,8 +226,6 @@ skip = [
 skip-tree = [
     #"ansi_term@0.11.0", # will be skipped along with _all_ of its direct and transitive dependencies
     #{ crate = "ansi_term@0.11.0", depth = 20 },
-    { crate = "syn@2.0", depth = 3, reason = "syn is a macro-only crate. syn 2->3 migration in progress by many crates." },
-    { crate = "rand@0.9", depth = 5, reason = "rand 0.9 -> 1 migration in progress by many crates. Used by image, imageproc" },
 ]
 
 # This section is considered when running `cargo deny check sources`.

@@ -6,6 +6,7 @@ use crate::{GEOIP, PLAIN_TEXT_CONTENT_TYPE};
 use hickory_resolver::Resolver as HickoryResolver;
 use hickory_resolver::net::runtime::TokioRuntimeProvider as HickoryTokioRuntimeProvider;
 use maxminddb::geoip2;
+use serde::Deserialize;
 use std::io::Write;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::LazyLock;
@@ -20,25 +21,39 @@ static DNS_RESOLVER: LazyLock<HickoryResolver<HickoryTokioRuntimeProvider>> = La
     .expect("Failed to initialize DNS resolver")
 });
 
-pub async fn info_handler(socket_addr: Option<SocketAddr>, headers: HeaderMap) -> impl warp::Reply {
+#[derive(Deserialize, Debug)]
+pub struct InfoQuery {
+    ip: Option<IpAddr>,
+}
+
+pub async fn info_handler(socket_addr: Option<SocketAddr>, headers: HeaderMap, query: InfoQuery) -> impl warp::Reply {
     let mut buf = Vec::new();
-    let mut last_header_name = None;
-    for (name, value) in headers.into_iter() {
-        let name = if let Some(name) = name {
-            last_header_name = Some(name);
-            // we set this in the previous line: the unwrap cannot fail
-            #[allow(clippy::unwrap_used)]
-            last_header_name.as_ref().unwrap()
-        } else {
-            last_header_name.as_ref().expect("first header name was unset")
-        };
-        write!(buf, "{name}: ").expect("vec write failed");
-        buf.extend_from_slice(value.as_bytes());
-        buf.push(b'\n');
+
+    // write headers only if we're doing self info. This doesn't really make sense for arbitrary IP info.
+    if query.ip.is_none() {
+        let mut last_header_name = None;
+        for (name, value) in headers.into_iter() {
+            let name = if let Some(name) = name {
+                last_header_name = Some(name);
+                // we set this in the previous line: the unwrap cannot fail
+                #[allow(clippy::unwrap_used)]
+                last_header_name.as_ref().unwrap()
+            } else {
+                last_header_name.as_ref().expect("first header name was unset")
+            };
+            write!(buf, "{name}: ").expect("vec write failed");
+            buf.extend_from_slice(value.as_bytes());
+            buf.push(b'\n');
+        }
     }
+
     if let Some(socket_addr) = socket_addr {
-        // write IP
-        let ip = socket_addr.ip().to_canonical();
+        // write IP: either self, or whichever one was provided
+        let ip = if let Some(query_ip) = query.ip {
+            query_ip.to_canonical()
+        } else {
+            socket_addr.ip().to_canonical()
+        };
         match ip {
             IpAddr::V4(ipv4) => {
                 writeln!(buf, "ip: {ipv4}").expect("vec write failed");

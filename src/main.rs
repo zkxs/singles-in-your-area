@@ -75,6 +75,7 @@ async fn main() {
         .and(warp::get())
         .and(warp::filters::addr::remote())
         .and(warp::filters::header::headers_cloned())
+        .and(warp::filters::query::query())
         .then(info_handler);
 
     // the advert endpoint, hosted at /ads/<image_name>
