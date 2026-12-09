@@ -169,8 +169,11 @@ pub async fn info_handler(socket_addr: Option<SocketAddr>, headers: HeaderMap, q
                         IcmpPacket::V6(packet) => {
                             let size = packet.get_size();
                             let ttl = packet.get_max_hop_limit();
-                            writeln!(buf, "ping: size={size} ttl={ttl}, time={time_ms:.3}ms")
-                                .expect("vec write failed");
+                            writeln!(
+                                buf,
+                                "ping: size={size} ttl={ttl}, time={time_ms:.3}ms dist<{max_distance:.0}km"
+                            )
+                            .expect("vec write failed");
                         }
                     }
                 }
