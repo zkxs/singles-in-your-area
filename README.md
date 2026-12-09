@@ -7,7 +7,7 @@ The application geolocates client's cities based on their IP address, then rende
 ## Building
 
 ```shell
-cargo build --color=always --workspace --all-targets --release
+cargo build --release
 ```
 
 Alternatively, check the [latest releases](https://github.com/zkxs/singles-in-your-area/releases/latest) for prebuilt binaries.
