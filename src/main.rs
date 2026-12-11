@@ -11,12 +11,19 @@ use std::sync::LazyLock;
 use warp::Filter;
 use warp::http::{Response, StatusCode, header};
 
+#[cfg(not(target_env = "msvc"))]
+use tikv_jemallocator::Jemalloc;
+
 use crate::advert_config::*;
 
 mod advert_config;
 mod handlers;
 
 const PORT: u16 = 3035;
+
+#[cfg(not(target_env = "msvc"))]
+#[global_allocator]
+static GLOBAL: Jemalloc = Jemalloc;
 
 type GeoIp = MaxMindReader<Vec<u8>>;
 type Config = HashMap<String, Advert>;

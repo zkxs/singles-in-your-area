@@ -26,6 +26,9 @@ hickory-resolver = { version = "0.26", default-features = false, features = ["to
 surge-ping = "0.9"
 rand = "0.10"
 
+[target.'cfg(not(target_env = "msvc"))'.dependencies]
+tikv-jemallocator = "0.8"
+
 [lints.clippy]
 dbg_macro = "deny"
 todo = "deny"
